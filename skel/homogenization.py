@@ -241,10 +241,8 @@ def C_Hill(r,*,C=None,S=None,method='super_hill',tol=1e-10,maxiter=100):
         raise KeyError('provide exactly one of "C" or "S"')
     if C is None:
         C = np.linalg.inv(S)
-    if S is None:
-        S = np.linalg.inv(C)
     C_rotated = Mandel.rotate_stiffness(r,C)
-    S_rotated = Mandel.rotate_compliance(r,S)
+    S_rotated = np.linalg.inv(C_rotated)
     if method == 'arithmetic_stiffness':
         return _C_Hill_C(C_rotated,S_rotated)
     if method == 'arithmetic_compliance':

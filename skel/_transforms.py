@@ -150,7 +150,8 @@ def rotate(r,x_tilde,E,F,order):
 
     # rotation matrix in the vector notation: Q_ab = E_a : (R F_b R^T)
     # with (R F_b R^T)_ij = R_ik F_b,kl R_jl
-    S = np.einsum('...ik,...jl->...ijkl',R,R).reshape(R.shape[:-2]+(9,9))
+    # S_ijkl = R_ik R_jl
+    S = (R[..., :, None, :, None]*R[..., None, :, None, :]).reshape(R.shape[:-2]+(9,9))
     Q = E.reshape(6,9) @ S @ F.reshape(6,9).T
 
     blend = damask.util.shapeblender(r.shape,x_tilde.shape[:-order//2])
@@ -158,6 +159,5 @@ def rotate(r,x_tilde,E,F,order):
     s_x = damask.util.shapeshifter(x_tilde.shape[:-order//2],blend,mode='left') + ((6,) if order == 2 else (6,6))
 
     op = np.broadcast_to(Q.reshape(s_op),blend+(6,6))
-
-    return np.einsum('...ij,...j',op,np.broadcast_to(x_tilde.reshape(s_x),blend+(6,))) if order == 2 else \
-           np.einsum('...ij,...jk,...lk',op,np.broadcast_to(x_tilde.reshape(s_x),blend+(6,6)),op)
+    x = np.broadcast_to(x_tilde.reshape(s_x),blend+((6,) if order == 2 else (6,6)))
+    return np.einsum('...ij,...j',op,x) if order == 2 else op @ x @ op.swapaxes(-1,-2)
