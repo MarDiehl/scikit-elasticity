@@ -66,6 +66,12 @@ natural
    :members:
 
 
+Eshelby
+=======
+
+.. automodule:: skel.Eshelby
+   :members:
+
 
 .. toctree::
    :maxdepth: 2

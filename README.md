@@ -16,6 +16,9 @@ The orientation input must be a one-dimensional `damask.Rotation`.
 Hill-type estimates are available through `C_Hill` and `S_Hill`; select the scheme with `method=` (`super_hill` by default, also `arithmetic_stiffness`, `arithmetic_compliance`, `geometric_log`, or `geometric_affine`).
 The orientation-wise geometric mean is available separately as `C_geo` and `S_geo`.
 
+### Eshelby tensor
+Numerical evaluation of the Eshelby tensor for ellipsoidal inclusions.
+
 ### Conversions
 Represent 2nd and 4th order tensors in compressed Voigt or Mandel notation, or in a natural basis that separates hydrostatic and deviatoric contributions.
 Including support for rotations, which is based on the Python implementation of the conventions by Rowenhorst et al.

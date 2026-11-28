@@ -416,10 +416,10 @@ def C_sc(r,*,C=None,S=None):
 
     # https://dx.doi.org/10.1002/zamm.201100135, eq. (4)
     def f(x,xis,w,C_II):
-        E = Mandel.to_6x6(Eshelby.eshelby(Mandel.to_3x3x3x3(x),xi=xis,w=w))@np.linalg.inv(x)
+        E = Eshelby.S(x,xi=xis,w=w)@np.linalg.inv(x)
         return np.average(C_II@np.linalg.inv(E@(C_II-x)+np.eye(6)),axis=0)
 
-    xis, w = Eshelby._xi([1,1,1],8,64)
+    xis, w = Eshelby._quadrature([1,1,1],8,64)
     return optimize.fixed_point(f,C_I,args=(xis,w,C_rotated),xtol=1e-4)
 
 def S_sc(r,*,C=None,S=None):
