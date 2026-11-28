@@ -7,6 +7,28 @@ import numpy as np
 UPPER = np.triu_indices(6)
 
 
+def logm(a):
+    """
+    Compute the matrix logarithm of a symmetric matrix.
+
+    The logarithm is evaluated from the eigendecomposition of ``a``, which
+    assumes ``a`` to be symmetric. Leading dimensions are broadcast, so a
+    stack of matrices with shape ``(...,n,n)`` is supported.
+
+    Parameters
+    ----------
+    a : numpy.ndarray of shape (...,n,n)
+        Symmetric matrix or stack of symmetric matrices.
+
+    Returns
+    -------
+    numpy.ndarray of shape (...,n,n)
+        Matrix logarithm of ``a``.
+    """
+    eigenvalues, eigenvectors = np.linalg.eigh(a)
+    return (eigenvectors*np.log(eigenvalues)[...,None,:])@np.swapaxes(eigenvectors,-1,-2)
+
+
 def from_upper(A):
     """
     Return a symmetric 6x6 matrix using the upper triangle of A.

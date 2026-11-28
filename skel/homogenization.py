@@ -51,7 +51,7 @@ def _S_Hill_S(C_rotated,S_rotated):
     return (_S_Voigt(C_rotated)+_S_Reuss(S_rotated))*.5
 
 def _C_geometric_log(C_rotated,S_rotated):
-    return linalg.expm((linalg.logm(_C_Voigt(C_rotated))+linalg.logm(_C_Reuss(S_rotated)))*.5)
+    return linalg.expm((_utils.logm(_C_Voigt(C_rotated))+_utils.logm(_C_Reuss(S_rotated)))*.5)
 
 def _C_geometric_affine(C_rotated,S_rotated):
     C_Voigt = _C_Voigt(C_rotated)
@@ -73,9 +73,7 @@ def _C_super_hill(C_rotated,S_rotated,tol,maxiter):
     raise RuntimeError('super_hill did not converge')
 
 def _C_geo(C_rotated):
-    eigenvalues, eigenvectors = np.linalg.eigh(C_rotated)
-    lnC = (eigenvectors*np.log(eigenvalues)[...,None,:])@np.swapaxes(eigenvectors,-1,-2)
-    return linalg.expm(np.average(lnC,axis=0))
+    return linalg.expm(np.average(_utils.logm(C_rotated),axis=0))
 
 
 def C_Voigt(r,*,C=None,S=None):
