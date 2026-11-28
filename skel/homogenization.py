@@ -23,6 +23,12 @@ from scipy import linalg, optimize
 
 from . import Mandel
 from . import Eshelby
+from . import utils as _utils
+
+
+# Target relative residual and iteration limit for the self-consistent scheme.
+_SC_TARGET = 1e-10
+_SC_MAXITER = 500
 
 
 # Primitives on rotated data
@@ -90,7 +96,7 @@ def C_Voigt(r,*,C=None,S=None):
 
     References
     ----------
-    W. Voigt, Annalen der Physik und Chemie 274(12):573-587
+    W. Voigt, Annalen der Physik und Chemie 274(12):573-587, 1889
     https://doi.org/10.1002/andp.18892741201
     """
     if (C is None) == (S is None):
@@ -117,7 +123,7 @@ def S_Voigt(r,*,C=None,S=None):
 
     References
     ----------
-    W. Voigt, Annalen der Physik und Chemie 274(12):573-587
+    W. Voigt, Annalen der Physik und Chemie 274(12):573-587, 1889
     https://doi.org/10.1002/andp.18892741201
     """
     return np.linalg.inv(C_Voigt(r,C=C,S=S))
@@ -384,7 +390,7 @@ def S_geo(r,*,C=None,S=None):
     return np.linalg.inv(C_geo(r,C=C,S=S))
 
 
-def C_sc(r,*,C=None,S=None):
+def C_sc(r,*,C=None,S=None,tol=_SC_TARGET,maxiter=_SC_MAXITER):
     """
     Homogenized stiffness according to the self-consistent scheme.
 
@@ -394,35 +400,64 @@ def C_sc(r,*,C=None,S=None):
         One-dimensional array of orientations.
     S|C : numpy.ndarray of shape (6,6)
         Stiffness or compliance matrix in Mandel notation.
+    tol : float, optional
+        Target relative residual for the fixed-point iteration.
+        Defaults to 1e-10.
+    maxiter : integer, optional
+        Maximum number of fixed-point iterations. Defaults to 500.
 
     Returns
     -------
     C_sc : numpy.ndarray of shape (6,6)
         Homogenized stiffness in Mandel notation.
 
+    Notes
+    -----
+    The self-consistent equation is solved with Steffensen's method until
+    the relative residual reaches ``tol``. If this is not achieved within
+    ``maxiter`` iterations, the last iterate is used as the starting point
+    for a nonlinear root solver.
+
     References
     ----------
+    S. Fréour and J. Fajoui, ZAMM 92(4):329-338, 2012
     https://doi.org/10.1002/zamm.201100135
     """
     if (C is None) == (S is None):
         raise KeyError('provide exactly one of "C" or "S"')
     if C is None:
         C = np.linalg.inv(S)
-    if S is None:
-        S = np.linalg.inv(C)
     C_rotated = Mandel.rotate_stiffness(r,C)
-    S_rotated = Mandel.rotate_compliance(r,S)
-    C_I = _C_Hill_C(C_rotated,S_rotated)
+    S_rotated = np.linalg.inv(C_rotated)
+    C_I = _C_geometric_affine(C_rotated,S_rotated)
 
-    # https://dx.doi.org/10.1002/zamm.201100135, eq. (4)
+
     def f(x,xis,w,C_II):
-        E = Eshelby.S(x,xi=xis,w=w)@np.linalg.inv(x)
-        return np.average(C_II@np.linalg.inv(E@(C_II-x)+np.eye(6)),axis=0)
+        """https://dx.doi.org/10.1002/zamm.201100135, eq. (4)"""
+        S_C = Eshelby.S(x,xi=xis,w=w)@np.linalg.inv(x)                                              # S C^-1
+        A = S_C@(C_II-x)+np.eye(6)                                                                  # C_II A^-1 = (A^-T C_II^T)^T
+        X = np.linalg.solve(A.swapaxes(-1,-2),C_II.swapaxes(-1,-2))
+        avg = np.average(X,axis=0).T
+        return 0.5*(avg+avg.T)
+
+    def residual(x):
+        """Residual of the 21 independent components of the symmetric matrix."""
+        C = _utils.from_upper_triangle(x)
+        fC = f(C,xis,w,C_rotated)
+        return (0.5*(fC+fC.T)-C)[_utils.UPPER]
 
     xis, w = Eshelby._quadrature([1,1,1],8,64)
-    return optimize.fixed_point(f,C_I,args=(xis,w,C_rotated),xtol=1e-4)
+    C, converged = _utils.fixed_point(lambda x: f(x,xis,w,C_rotated),C_I,
+                                      target=tol,maxiter=maxiter)
+    if not converged:
+        # Non-linear solve as fallback
+        solution = optimize.root(residual,0.5*(C+C.T)[_utils.UPPER],method='hybr',tol=tol)
+        if not solution.success:
+            raise RuntimeError(solution.message)
+        C = _utils.from_upper_triangle(solution.x)
+    return C
 
-def S_sc(r,*,C=None,S=None):
+def S_sc(r,*,C=None,S=None,tol=_SC_TARGET,maxiter=_SC_MAXITER):
     """
     Homogenized compliance according to the self-consistent scheme.
 
@@ -432,6 +467,11 @@ def S_sc(r,*,C=None,S=None):
         One-dimensional array of orientations.
     S|C : numpy.ndarray of shape (6,6)
         Stiffness or compliance matrix in Mandel notation.
+    tol : float, optional
+        Target relative residual for the fixed-point iteration.
+        Defaults to 1e-10.
+    maxiter : integer, optional
+        Maximum number of fixed-point iterations. Defaults to 500.
 
     Returns
     -------
@@ -440,6 +480,7 @@ def S_sc(r,*,C=None,S=None):
 
     References
     ----------
+    S. Fréour and J. Fajoui, ZAMM 92(4):329-338, 2012
     https://doi.org/10.1002/zamm.201100135
     """
-    return np.linalg.inv(C_sc(r,C=C,S=S))
+    return np.linalg.inv(C_sc(r,C=C,S=S,tol=tol,maxiter=maxiter))

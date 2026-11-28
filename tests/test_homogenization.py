@@ -17,6 +17,14 @@ def _identity_rotation():
     """One-dimensional identity rotation."""
     return damask.Rotation.from_quaternion([[1.,0.,0.,0.]])
 
+def _sc_residual(C,r,result):
+    """Relative residual of the self-consistent equation."""
+    C_rotated = skel.Mandel.rotate_stiffness(r,C)
+    xi, w = skel.Eshelby._quadrature([1,1,1],8,64)
+    S_C = skel.Eshelby.S(result,xi=xi,w=w) @ np.linalg.inv(result)
+    f = np.average(C_rotated@np.linalg.inv(S_C@(C_rotated-result)+np.eye(6)),axis=0)
+    return np.linalg.norm(f-result)/np.linalg.norm(f)
+
 def test_equivalent(assert_allclose):
     C_11 = 124.1e9
     C_12 = 93.7e9
@@ -216,3 +224,53 @@ def test_self_consistent_single_crystal(assert_allclose):
     assert_allclose(skel.homogenization.C_sc(r,S=S),skel.Mandel.rotate_stiffness(r,C)[0])
     assert_allclose(skel.homogenization.S_sc(r,C=C),skel.Mandel.rotate_compliance(r,S)[0])
     assert_allclose(skel.homogenization.S_sc(r,S=S),skel.Mandel.rotate_compliance(r,S)[0])
+
+def test_self_consistent_root_fallback(monkeypatch,assert_allclose):
+    """Root solver gives the same result if the residual target is not reached."""
+    C = _to_Mandel(skel.Hooke.C('cubic',C_11=124.1e9,C_12=93.7e9,C_44=46.4e9))
+    r = damask.Rotation.from_random(10,np.random.default_rng(5))
+    expected = skel.homogenization.C_sc(r,C=C)
+
+    original = skel.utils.fixed_point
+    def not_converged(func,x0,**kwargs):
+        x,_ = original(func,x0,maxiter=1)
+        return x,False
+
+    monkeypatch.setattr(skel.utils,'fixed_point',not_converged)
+    result = skel.homogenization.C_sc(r,C=C)
+    assert_allclose(result/np.max(np.abs(result)),expected/np.max(np.abs(expected)),rtol=1e-4)
+    assert _sc_residual(C,r,result) <= skel.homogenization._SC_TARGET
+
+def test_self_consistent_isotropic(assert_allclose):
+    """Self-consistent homogenization of an isotropic aggregate is exact."""
+    C_11 = 124.1e9
+    C_12 = 93.7e9
+    C = _to_Mandel(skel.Hooke.C('cubic',C_11=C_11,C_12=C_12,C_44=(C_11-C_12)/2))
+    r = damask.Rotation.from_random(5,np.random.default_rng(7))
+
+    result = skel.homogenization.C_sc(r,C=C)
+    assert_allclose(result/np.max(np.abs(result)),C/np.max(np.abs(C)))
+
+def test_self_consistent_residual():
+    """Self-consistent result meets the configured residual target."""
+    C = _to_Mandel(skel.Hooke.C('cubic',C_11=124.1e9,C_12=93.7e9,C_44=46.4e9))
+    r = damask.Rotation.from_random(20,np.random.default_rng(11))
+    result = skel.homogenization.C_sc(r,C=C)
+
+    assert _sc_residual(C,r,result) <= skel.homogenization._SC_TARGET
+
+def test_self_consistent_tolerance(monkeypatch):
+    """C_sc and S_sc forward tolerance and iteration limit to the solver."""
+    C = _to_Mandel(skel.Hooke.C('cubic',C_11=124.1e9,C_12=93.7e9,C_44=46.4e9))
+    r = damask.Rotation.from_random(5,np.random.default_rng(2))
+
+    original = skel.utils.fixed_point
+    seen = {}
+    def capture(func,x0,**kwargs):
+        seen.update(kwargs)
+        return original(func,x0,**kwargs)
+
+    monkeypatch.setattr(skel.utils,'fixed_point',capture)
+    skel.homogenization.S_sc(r,C=C,tol=1e-6,maxiter=7)
+    assert seen == {'target':1e-6,'maxiter':7}
+
