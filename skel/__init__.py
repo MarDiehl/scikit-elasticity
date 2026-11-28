@@ -30,6 +30,7 @@ except FileNotFoundError:
 from . import Voigt
 from . import Mandel
 from . import natural
+from . import utils
 from . import Hooke
 from . import Eshelby
 from . import homogenization

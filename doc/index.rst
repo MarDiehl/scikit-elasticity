@@ -73,6 +73,13 @@ Eshelby
    :members:
 
 
+Utilities
+=========
+
+.. automodule:: skel.utils
+   :members:
+
+
 .. toctree::
    :maxdepth: 2
    :caption: Contents:

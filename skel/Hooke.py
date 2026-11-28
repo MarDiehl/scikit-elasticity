@@ -54,6 +54,7 @@ corresponding symmetry.
 
 import numpy as _np
 from . import Voigt as _Voigt
+from . import utils as _utils
 
 def _ensure_equal(**kwargs):
     """
@@ -367,7 +368,7 @@ def _assemble(crystal_system, mode,
         c = [f'{mode}_{r+1}{c+1}' for r,c in zip(idx[0],idx[1])]
         raise ValueError(f'{",".join(c)} need to be defined for {crystal_system} crystal system')
 
-    return upper + _np.tril(upper.T,-1)
+    return _utils.from_upper(upper)
 
 
 def C(crystal_system,*,
@@ -796,7 +797,7 @@ def K_V(*,C=None,S=None):
     W. Voigt, Abhandlungen der Königlichen Gesellschaft der Wissenschaften in Göttingen: Mathematische Classe 34:3-52, 1887
     https://gdz.sub.uni-goettingen.de/id/PPN250442582_0034
 
-    R. Hill, Proceedings of the Physical Society. Section A 66:349-354, 1952
+    R. Hill, Proceedings of the Physical Society. Section A 65(5):349-354, 1952
     https://doi.org/10.1088/0370-1298/65/5/307
     """
     if sum(arg is not None for arg in (C,S)) != 1:
@@ -829,10 +830,10 @@ def K_R(*,C=None,S=None):
 
     References
     ----------
-    A. Reuss, Zeitschrift für Angewandte Mathematik und Mechanik 9(1):49-53, 1929
+    A. Reuss, Zeitschrift für Angewandte Mathematik und Mechanik 9(1):49-58, 1929
     https://doi.org/10.1002/zamm.19290090104
 
-    R. Hill, Proceedings of the Physical Society. Section A 66:349-354, 1952
+    R. Hill, Proceedings of the Physical Society. Section A 65(5):349-354, 1952
     https://doi.org/10.1088/0370-1298/65/5/307
     """
     if sum(arg is not None for arg in (C,S)) != 1:
@@ -871,7 +872,7 @@ def G_V(*,C=None,S=None):
     W. Voigt, Abhandlungen der Königlichen Gesellschaft der Wissenschaften in Göttingen: Mathematische Classe 34:3-52, 1887
     https://gdz.sub.uni-goettingen.de/id/PPN250442582_0034
 
-    R. Hill, Proceedings of the Physical Society. Section A 66:349-354, 1952
+    R. Hill, Proceedings of the Physical Society. Section A 65(5):349-354, 1952
     https://doi.org/10.1088/0370-1298/65/5/307
     """
     if sum(arg is not None for arg in (C,S)) != 1:
@@ -908,10 +909,10 @@ def G_R(*,C=None,S=None):
 
     References
     ----------
-    A. Reuss, Zeitschrift für Angewandte Mathematik und Mechanik 9(1):49-53, 1929
+    A. Reuss, Zeitschrift für Angewandte Mathematik und Mechanik 9(1):49-58, 1929
     https://doi.org/10.1002/zamm.19290090104
 
-    R. Hill, Proceedings of the Physical Society. Section A 66:349-354, 1952
+    R. Hill, Proceedings of the Physical Society. Section A 65(5):349-354, 1952
     https://doi.org/10.1088/0370-1298/65/5/307
     """
     if sum(arg is not None for arg in (C,S)) != 1:
