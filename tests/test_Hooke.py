@@ -264,6 +264,10 @@ def test_stable_invalid_shape():
     with pytest.raises(ValueError, match='last two dimensions'):
         Hooke.stable('cubic',C=np.eye(5))
 
+def test_stable_singular_compliance():
+    assert not Hooke.stable('cubic',S=np.zeros((6,6)))
+    assert not Hooke.stable('triclinic',S=np.zeros((6,6)))
+
 def test_isotropic_moduli_bounds(assert_allclose):
     C = Hooke.C(**iso)
     S = np.linalg.inv(C)

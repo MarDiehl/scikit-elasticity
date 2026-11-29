@@ -597,10 +597,9 @@ def stable(crystal_system,*,C=None,S=None):
     arbitrary 6x6 matrix. Leading dimensions are evaluated independently,
     and all matrices use the same ``crystal_system``.
 
-    If ``S`` is given, it is inverted to obtain ``C`` for the
-    stability check.
-
-    The criteria are evaluated directly on the Mandel components. Their
+    The criteria are evaluated directly on the supplied stiffness or
+    compliance matrix. In Mandel notation both have the same symmetry
+    form, so the same expressions are valid for either input. Their
     algebraic form is the same as in Voigt notation: normal components
     coincide in both representations, and the Mandel weights cancel in
     the mixed and shear terms. The eigenvalue test for monoclinic and
@@ -616,53 +615,50 @@ def stable(crystal_system,*,C=None,S=None):
     if sum(arg is not None for arg in (C,S)) != 1:
         raise TypeError('missing keyword argument "C" or "S"')
 
-    if C is None:
-        C = _np.linalg.inv(S)
-    else:
-        C = _np.asarray(C)
-    if C.ndim < 2 or C.shape[-2:] != (6,6):
+    X = _np.asarray(S if C is None else C)
+    if X.ndim < 2 or X.shape[-2:] != (6,6):
         raise ValueError('last two dimensions of the matrix must be (6,6)')
 
     match crystal_system:
         case 'isotropic':
-            result = (C[...,0,0] > _np.abs(C[...,0,1])) & \
-                     (C[...,0,0]+2*C[...,0,1] > 0)
+            result = (X[...,0,0] > _np.abs(X[...,0,1])) & \
+                     (X[...,0,0]+2*X[...,0,1] > 0)
         case 'cubic':
-            result = (C[...,0,0] > _np.abs(C[...,0,1])) & \
-                     (C[...,0,0]+2*C[...,0,1] > 0) & \
-                     (C[...,3,3] > 0)
+            result = (X[...,0,0] > _np.abs(X[...,0,1])) & \
+                     (X[...,0,0]+2*X[...,0,1] > 0) & \
+                     (X[...,3,3] > 0)
         case 'hexagonal':
-            result = (C[...,0,0] > _np.abs(C[...,0,1])) & \
-                     (2*C[...,0,2]**2 < C[...,2,2]*(C[...,0,0]+C[...,0,1])) & \
-                     (C[...,3,3] > 0)
+            result = (X[...,0,0] > _np.abs(X[...,0,1])) & \
+                     (2*X[...,0,2]**2 < X[...,2,2]*(X[...,0,0]+X[...,0,1])) & \
+                     (X[...,3,3] > 0)
         case 'trigonal':
             # Mouhat and Coudert call this rhombohedral; Nye uses trigonal.
-            result = (C[...,0,0] > _np.abs(C[...,0,1])) & \
-                     (C[...,3,3] > 0) & \
-                     (C[...,0,2]**2 < 0.5*C[...,2,2]*(C[...,0,0]+C[...,0,1])) & \
-                     (C[...,0,3]**2+C[...,0,4]**2 < 0.5*C[...,3,3]*(C[...,0,0]-C[...,0,1]))
+            result = (X[...,0,0] > _np.abs(X[...,0,1])) & \
+                     (X[...,3,3] > 0) & \
+                     (X[...,0,2]**2 < 0.5*X[...,2,2]*(X[...,0,0]+X[...,0,1])) & \
+                     (X[...,0,3]**2+X[...,0,4]**2 < 0.5*X[...,3,3]*(X[...,0,0]-X[...,0,1]))
         case 'tetragonal':
-            result = (C[...,0,0] > _np.abs(C[...,0,1])) & \
-                     (2*C[...,0,2]**2 < C[...,2,2]*(C[...,0,0]+C[...,0,1])) & \
-                     (C[...,3,3] > 0) & \
-                     (2*C[...,0,5]**2 < C[...,5,5]*(C[...,0,0]-C[...,0,1]))
+            result = (X[...,0,0] > _np.abs(X[...,0,1])) & \
+                     (2*X[...,0,2]**2 < X[...,2,2]*(X[...,0,0]+X[...,0,1])) & \
+                     (X[...,3,3] > 0) & \
+                     (2*X[...,0,5]**2 < X[...,5,5]*(X[...,0,0]-X[...,0,1]))
         case 'orthorhombic':
-            result = (C[...,0,0] > 0) & \
-                     (C[...,0,0]*C[...,1,1] > C[...,0,1]**2) & \
-                     (C[...,0,0]*C[...,1,1]*C[...,2,2]
-                      +2*C[...,0,1]*C[...,0,2]*C[...,1,2]
-                      -C[...,0,0]*C[...,1,2]**2
-                      -C[...,1,1]*C[...,0,2]**2
-                      -C[...,2,2]*C[...,0,1]**2 > 0) & \
-                     (C[...,3,3] > 0) & \
-                     (C[...,4,4] > 0) & \
-                     (C[...,5,5] > 0)
+            result = (X[...,0,0] > 0) & \
+                     (X[...,0,0]*X[...,1,1] > X[...,0,1]**2) & \
+                     (X[...,0,0]*X[...,1,1]*X[...,2,2]
+                      +2*X[...,0,1]*X[...,0,2]*X[...,1,2]
+                      -X[...,0,0]*X[...,1,2]**2
+                      -X[...,1,1]*X[...,0,2]**2
+                      -X[...,2,2]*X[...,0,1]**2 > 0) & \
+                     (X[...,3,3] > 0) & \
+                     (X[...,4,4] > 0) & \
+                     (X[...,5,5] > 0)
         case 'monoclinic' | 'triclinic':
-            result = _np.all(_np.linalg.eigvalsh(C) > 0,axis=-1)
+            result = _np.all(_np.linalg.eigvalsh(X) > 0,axis=-1)
         case _:
             raise ValueError(f'invalid crystal system {crystal_system}')
 
-    return bool(result) if C.ndim == 2 else _np.asarray(result,dtype=bool)
+    return bool(result) if X.ndim == 2 else _np.asarray(result,dtype=bool)
 
 
 def _prepare_directions(*vectors,normalize=False,orthogonal=False):
