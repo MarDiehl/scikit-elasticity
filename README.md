@@ -4,7 +4,7 @@ A library for working with anisotropic elasticity in Python
 
 ## Features
 The library is written in functional style and operates directly on plain NumPy arrays.
-There are no wrapper classes or custom tensor types, so the functions can be composed freely with NumPy and SciPy.
+All stiffness and compliance matrices are represented in Mandel notation.
 
 All functionality is implemented in "vectorized" form, i.e. multidimensional arrays are handled without explicit loops in Python.
 Hence, despite being a pure Python library (if the dependency on NumPy and SciPy is ignored), it is suitable for large scale calculations.
@@ -20,6 +20,7 @@ Represent 2nd and 4th order tensors in compressed Voigt or Mandel notation, or i
 
 ### Stiffness or Compliance Matrices
 Initialize stiffness or compliance matrices for different crystal systems.
+The constants passed as keyword arguments are conventional Voigt constants.
 
 
 ## Installation
@@ -42,13 +43,14 @@ import damask
 import numpy as np
 
 N = 500000
+O = damask.Rotation.from_random(N,20191102)
+
 C_Fe = skel.Hooke.C('cubic',C_11=232.2e9,C_12=136.4e9,C_44=117.0e9)
 C_Al = skel.Hooke.C('cubic',C_11=106.9e9,C_12=60.5e9,C_44=28.4e9)
 C_Cu = skel.Hooke.C('cubic',C_11=168.9e9,C_12=121.8e9,C_44=75.8e9)
 C_Mg = skel.Hooke.C('hexagonal',C_11=59.5e9,C_12=25.6e9,C_44=16.5e9,C_33=61.7e9,C_13=21.5e9)
-C_all = [skel.Mandel.to_6x6_stiffness(skel.Voigt.to_3x3x3x3_stiffness(_)) for _ in (C_Fe,C_Al,C_Cu,C_Mg)]
-O = damask.Rotation.from_random(N,20191102)
-for label,C in zip(['Fe','Al','Cu','Mg'],C_all):
+
+for label,C in zip(['Fe','Al','Cu','Mg'],[C_Fe,C_Al,C_Cu,C_Mg]):
     print(f'== {label} ==')
     with np.printoptions(precision=1,suppress=True):
         print('Reuss\n',skel.homogenization.C_Reuss(O,C=C)/1e9)
@@ -75,9 +77,7 @@ def texture_Ni(N_grains,rng):
     return O
 
 C_Ni = skel.Hooke.C('cubic',C_11=251.0e+9,C_12=150.0e+9,C_44=123.7e+9)
-C_Ni = skel.Mandel.to_6x6_stiffness(skel.Voigt.to_3x3x3x3_stiffness(C_Ni))
 C_sc = skel.homogenization.C_sc(texture_Ni(2000,2),C=C_Ni)
-C_sc = skel.Voigt.to_6x6_stiffness(skel.Mandel.to_3x3x3x3_stiffness(C_sc))
 print('E_x',skel.Hooke.E([1,0,0],C=C_sc)/1e9)
 print('E_y',skel.Hooke.E([0,1,0],C=C_sc)/1e9)
 print('E_z',skel.Hooke.E([0,0,1],C=C_sc)/1e9)

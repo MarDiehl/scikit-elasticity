@@ -22,7 +22,6 @@ The orientation-wise geometric mean is available separately as ``C_geo`` and ``S
 
   >>> N = 1000
   >>> C_Al = skel.Hooke.C('cubic',C_11=106.9e9,C_12=60.5e9,C_44=28.4e9)
-  >>> C_Al = skel.Mandel.to_6x6_stiffness(skel.Voigt.to_3x3x3x3_stiffness(C_Al))
   >>> O = damask.Rotation.from_random(N)
   >>> with np.printoptions(precision=2,suppress=True):
   >>>    print(skel.homogenization.C_Reuss(O,C=C_Al)/1e9)
@@ -35,6 +34,9 @@ The orientation-wise geometric mean is available separately as ``C_geo`` and ``S
 
 Hooke
 =====
+
+All stiffness and compliance matrices are represented in Mandel notation;
+keyword constants are conventional Voigt constants.
 
 .. automodule:: skel.Hooke
    :members:
