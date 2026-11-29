@@ -21,7 +21,7 @@ The following schemes are available:
 import numpy as np
 from scipy import linalg, optimize
 
-from . import Mandel
+from .transformations import Mandel
 from . import Eshelby
 from . import utils as _utils
 

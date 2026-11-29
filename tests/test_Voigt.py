@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import numpy as np
 
-from skel import Voigt
+from skel.transformations import Voigt
 
 
 def test_basis_dual(assert_allclose):

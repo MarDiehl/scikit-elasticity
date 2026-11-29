@@ -11,7 +11,7 @@ infinite matrix.
 import numpy as np
 from scipy import special
 
-from . import Mandel
+from .transformations import Mandel
 
 
 def _quadrature(a,N_zeta3,N_omega):

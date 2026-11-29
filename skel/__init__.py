@@ -27,9 +27,7 @@ except FileNotFoundError:
     except PackageNotFoundError:
         __version__ = 'unknown'
 
-from . import Voigt
-from . import Mandel
-from . import natural
+from . import transformations
 from . import utils
 from . import Hooke
 from . import Eshelby

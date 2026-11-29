@@ -15,7 +15,7 @@ def _identity_rotation():
 
 def _sc_residual(C,r,result):
     """Relative residual of the self-consistent equation."""
-    C_rotated = skel.Mandel.rotate_stiffness(r,C)
+    C_rotated = skel.transformations.Mandel.rotate_stiffness(r,C)
     xi, w = skel.Eshelby._quadrature([1,1,1],8,64)
     S_C = skel.Eshelby.S(result,xi=xi,w=w) @ np.linalg.inv(result)
     f = np.average(C_rotated@np.linalg.inv(S_C@(C_rotated-result)+np.eye(6)),axis=0)
@@ -124,7 +124,7 @@ def test_geo(assert_allclose):
     S = np.linalg.inv(C)
     r = damask.Rotation.from_random(7,rng)
 
-    C_rotated = skel.Mandel.rotate_stiffness(r,C)
+    C_rotated = skel.transformations.Mandel.rotate_stiffness(r,C)
     C_ref = linalg.expm(np.average([linalg.logm(_) for _ in C_rotated],axis=0))
 
     C_geo = skel.homogenization.C_geo(r,C=C)
@@ -156,7 +156,7 @@ def test_rotate_only_stiffness(monkeypatch):
     def fail(*args,**kwargs):
         raise AssertionError('unneeded rotation performed')
 
-    monkeypatch.setattr(skel.Mandel,'rotate_compliance',fail)
+    monkeypatch.setattr(skel.transformations.Mandel,'rotate_compliance',fail)
     skel.homogenization.C_Voigt(r,C=C)
     skel.homogenization.S_Voigt(r,C=C)
 
@@ -168,7 +168,7 @@ def test_rotate_only_compliance(monkeypatch):
     def fail(*args,**kwargs):
         raise AssertionError('unneeded rotation performed')
 
-    monkeypatch.setattr(skel.Mandel,'rotate_stiffness',fail)
+    monkeypatch.setattr(skel.transformations.Mandel,'rotate_stiffness',fail)
     skel.homogenization.C_Reuss(r,S=S)
     skel.homogenization.S_Reuss(r,S=S)
 
@@ -180,7 +180,7 @@ def test_geo_rotate_only_stiffness(monkeypatch):
     def fail(*args,**kwargs):
         raise AssertionError('unneeded rotation performed')
 
-    monkeypatch.setattr(skel.Mandel,'rotate_compliance',fail)
+    monkeypatch.setattr(skel.transformations.Mandel,'rotate_compliance',fail)
     skel.homogenization.C_geo(r,C=C)
     skel.homogenization.S_geo(r,C=C)
 
@@ -216,10 +216,10 @@ def test_self_consistent_single_crystal(assert_allclose):
     S = np.linalg.inv(C)
     r = _identity_rotation()
 
-    assert_allclose(skel.homogenization.C_sc(r,C=C),skel.Mandel.rotate_stiffness(r,C)[0])
-    assert_allclose(skel.homogenization.C_sc(r,S=S),skel.Mandel.rotate_stiffness(r,C)[0])
-    assert_allclose(skel.homogenization.S_sc(r,C=C),skel.Mandel.rotate_compliance(r,S)[0])
-    assert_allclose(skel.homogenization.S_sc(r,S=S),skel.Mandel.rotate_compliance(r,S)[0])
+    assert_allclose(skel.homogenization.C_sc(r,C=C),skel.transformations.Mandel.rotate_stiffness(r,C)[0])
+    assert_allclose(skel.homogenization.C_sc(r,S=S),skel.transformations.Mandel.rotate_stiffness(r,C)[0])
+    assert_allclose(skel.homogenization.S_sc(r,C=C),skel.transformations.Mandel.rotate_compliance(r,S)[0])
+    assert_allclose(skel.homogenization.S_sc(r,S=S),skel.transformations.Mandel.rotate_compliance(r,S)[0])
 
 def test_self_consistent_root_fallback(monkeypatch,assert_allclose):
     """Root solver gives the same result if the residual target is not reached."""

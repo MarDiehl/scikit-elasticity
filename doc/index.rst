@@ -42,13 +42,15 @@ keyword constants are conventional Voigt constants.
    :members:
 
 
-Conversions and Representations
-===============================
+Transformations
+===============
+
+.. automodule:: skel.transformations
 
 Voigt
 -----
 
-.. automodule:: skel.Voigt
+.. automodule:: skel.transformations.Voigt
    :members:
 
 |
@@ -56,7 +58,7 @@ Voigt
 Mandel
 ------
 
-.. automodule:: skel.Mandel
+.. automodule:: skel.transformations.Mandel
    :members:
 
 |
@@ -64,7 +66,7 @@ Mandel
 natural
 -------
 
-.. automodule:: skel.natural
+.. automodule:: skel.transformations.natural
    :members:
 
 

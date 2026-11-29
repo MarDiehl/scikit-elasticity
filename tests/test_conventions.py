@@ -2,9 +2,9 @@
 import numpy as np
 import pytest
 
-from skel import Voigt
-from skel import Mandel
-from skel import natural
+from skel.transformations import Voigt
+from skel.transformations import Mandel
+from skel.transformations import natural
 
 
 @pytest.mark.parametrize('forward,backward',[(Voigt.to_3x3_strain, Voigt.to_6_strain),

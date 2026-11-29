@@ -3,7 +3,8 @@ import damask
 import numpy as np
 import pytest
 
-from skel import Hooke, Mandel, Voigt
+from skel import Hooke
+from skel.transformations import Mandel, Voigt
 
 
 def to_Voigt_stiffness(C_Mandel):

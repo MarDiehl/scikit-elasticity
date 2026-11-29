@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import numpy as np
 
-from skel import Mandel
+from skel.transformations import Mandel
 
 
 def test_basis_orthonormal(assert_allclose):

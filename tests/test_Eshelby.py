@@ -110,7 +110,7 @@ def test_isotropic_sphere(assert_allclose):
     C_11 = 124.1e9
     C_12 = 93.7e9
     nu = C_12/(C_11+C_12)
-    C = skel.Mandel.to_3x3x3x3_stiffness(skel.Hooke.C('isotropic',C_11=C_11,C_12=C_12))
+    C = skel.transformations.Mandel.to_3x3x3x3_stiffness(skel.Hooke.C('isotropic',C_11=C_11,C_12=C_12))
     S_iso = eshelby_isotropic_sphere(nu)
     assert_allclose(S_iso,reference_eshelby(C,a=[1,1,1],N_zeta3=3,N_omega=100))
 
@@ -120,21 +120,21 @@ def test_S_isotropic_sphere(assert_allclose):
     C_12 = 93.7e9
     nu = C_12/(C_11+C_12)
     C_Mandel = skel.Hooke.C('isotropic',C_11=C_11,C_12=C_12)
-    C = skel.Mandel.to_3x3x3x3_stiffness(C_Mandel)
+    C = skel.transformations.Mandel.to_3x3x3x3_stiffness(C_Mandel)
     S_iso = eshelby_isotropic_sphere(nu)
     assert_allclose(skel.Eshelby.S(C_Mandel,a=[1,1,1],N_zeta3=3,N_omega=100),
-                    skel.Mandel.to_6x6(S_iso))
+                    skel.transformations.Mandel.to_6x6(S_iso))
 
 
 @pytest.mark.parametrize('material,a',[m[1:] for m in MATERIALS],ids=[m[0] for m in MATERIALS])
 def test_S(material,a,assert_allclose):
     C_Mandel = skel.Hooke.C(**material)
-    C = skel.Mandel.to_3x3x3x3_stiffness(C_Mandel)
+    C = skel.transformations.Mandel.to_3x3x3x3_stiffness(C_Mandel)
     xi, w = skel.Eshelby._quadrature(a,4,8)
     S_ref = reference_eshelby(C,a=a,N_zeta3=4,N_omega=8)
     S = skel.Eshelby.S(C_Mandel,xi=xi,w=w)
 
-    assert_allclose(S,skel.Mandel.to_6x6(S_ref))
+    assert_allclose(S,skel.transformations.Mandel.to_6x6(S_ref))
     assert_allclose(S,skel.Eshelby.S(C_Mandel,a=a,N_zeta3=4,N_omega=8))
 
 
@@ -180,7 +180,7 @@ def test_G_vectorization(assert_allclose):
     C_11 = 124.1e9
     C_12 = 93.7e9
     C_44 = 46.4e9
-    C = skel.Mandel.to_3x3x3x3_stiffness(skel.Hooke.C('cubic',C_11=C_11,C_12=C_12,C_44=C_44))
+    C = skel.transformations.Mandel.to_3x3x3x3_stiffness(skel.Hooke.C('cubic',C_11=C_11,C_12=C_12,C_44=C_44))
     n_zeta3 = n_omega = 40
     a = 1.1
     b = 1.4

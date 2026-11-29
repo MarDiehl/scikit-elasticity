@@ -4,8 +4,8 @@ import damask
 from damask import tensor
 
 from skel import Hooke
-from skel import Mandel
-from skel import natural
+from skel.transformations import Mandel
+from skel.transformations import natural
 
 
 def deviatoric(t):

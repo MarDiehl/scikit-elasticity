@@ -59,8 +59,8 @@ matrix is twice the Voigt constant of the same name.
 """
 
 import numpy as _np
-from . import Mandel as _Mandel
-from . import Voigt as _Voigt
+from .transformations import Mandel as _Mandel
+from .transformations import Voigt as _Voigt
 from . import utils as _utils
 
 # Direct Voigt-to-Mandel transformations built from the basis definitions:

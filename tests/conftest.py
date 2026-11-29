@@ -4,8 +4,8 @@ import numpy as np
 import damask
 from damask import tensor
 
-from skel import _transforms
-from skel import Mandel
+from skel.transformations import _backend
+from skel.transformations import Mandel
 
 def pytest_addoption(parser):
     parser.addoption('--rng-entropy',
@@ -50,7 +50,7 @@ def symmetric_6x6(np_rng):
 def symmetric_4th(np_rng):
     """Factory for random symmetric 4th order tensors."""
     def _symmetric_4th(shape=()):
-        return _transforms.to_3x3x3x3(tensor.symmetric(np_rng.random(shape+(6,6))),Mandel.BASIS)
+        return _backend.to_3x3x3x3(tensor.symmetric(np_rng.random(shape+(6,6))),Mandel.BASIS)
     return _symmetric_4th
 
 @pytest.fixture
