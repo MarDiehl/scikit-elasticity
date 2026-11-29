@@ -5,7 +5,6 @@ from damask import tensor
 
 from skel import Hooke
 from skel import Mandel
-from skel import Voigt
 from skel import natural
 
 
@@ -15,7 +14,7 @@ def deviatoric(t):
 
 
 def cubic_stiffness(rng):
-    """Random stable cubic stiffness matrix in Voigt notation."""
+    """Random stable cubic stiffness matrix in Mandel notation."""
     return Hooke.C('cubic',
                    C_11=rng.uniform(200e9,300e9),
                    C_12=rng.uniform(100e9,150e9),
@@ -26,9 +25,9 @@ def isotropic_stiffness(rng):
     """Random stable isotropic stiffness tensor and its bulk/shear moduli."""
     K = rng.uniform(80e9,200e9)
     G = rng.uniform(30e9,100e9)
-    return K,G,Voigt.to_3x3x3x3_stiffness(Hooke.C('isotropic',
-                                                  C_11=K+4*G/3,
-                                                  C_12=K-2*G/3))
+    return K,G,Mandel.to_3x3x3x3_stiffness(Hooke.C('isotropic',
+                                                   C_11=K+4*G/3,
+                                                   C_12=K-2*G/3))
 
 
 def test_basis_orthonormal(assert_allclose):
@@ -110,18 +109,19 @@ def test_shear_components_match_Mandel(np_rng,symmetric_2nd,assert_allclose):
 
 def test_stiffness_and_compliance_inverse(np_rng,assert_allclose):
     theta = np_rng.uniform(-4*np.pi,4*np.pi)
-    C66 = cubic_stiffness(np_rng)
-    C = Voigt.to_3x3x3x3_stiffness(C66)
-    S = Voigt.to_3x3x3x3_compliance(np.linalg.inv(C66))
+    C_Mandel = cubic_stiffness(np_rng)
+    C = Mandel.to_3x3x3x3_stiffness(C_Mandel)
+    S = Mandel.to_3x3x3x3_compliance(np.linalg.inv(C_Mandel))
     assert_allclose(natural.to_6x6_stiffness(C,theta)@natural.to_6x6_compliance(S,theta),
                     np.eye(6))
 
 
 def test_eigenvalues_match_Mandel(np_rng,assert_allclose):
     theta = np_rng.uniform(-4*np.pi,4*np.pi)
-    C = Voigt.to_3x3x3x3_stiffness(cubic_stiffness(np_rng))
+    C_Mandel = cubic_stiffness(np_rng)
+    C = Mandel.to_3x3x3x3_stiffness(C_Mandel)
     assert_allclose(np.linalg.eigvalsh(natural.to_6x6_stiffness(C,theta)),
-                    np.linalg.eigvalsh(Mandel.to_6x6_stiffness(C)))
+                    np.linalg.eigvalsh(C_Mandel))
 
 
 def test_isotropic_stiffness(np_rng,assert_allclose):

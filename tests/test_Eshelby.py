@@ -110,7 +110,7 @@ def test_isotropic_sphere(assert_allclose):
     C_11 = 124.1e9
     C_12 = 93.7e9
     nu = C_12/(C_11+C_12)
-    C = skel.Voigt.to_3x3x3x3_stiffness(skel.Hooke.C('isotropic',C_11=C_11,C_12=C_12))
+    C = skel.Mandel.to_3x3x3x3_stiffness(skel.Hooke.C('isotropic',C_11=C_11,C_12=C_12))
     S_iso = eshelby_isotropic_sphere(nu)
     assert_allclose(S_iso,reference_eshelby(C,a=[1,1,1],N_zeta3=3,N_omega=100))
 
@@ -119,8 +119,8 @@ def test_S_isotropic_sphere(assert_allclose):
     C_11 = 124.1e9
     C_12 = 93.7e9
     nu = C_12/(C_11+C_12)
-    C = skel.Voigt.to_3x3x3x3_stiffness(skel.Hooke.C('isotropic',C_11=C_11,C_12=C_12))
-    C_Mandel = skel.Mandel.to_6x6_stiffness(C)
+    C_Mandel = skel.Hooke.C('isotropic',C_11=C_11,C_12=C_12)
+    C = skel.Mandel.to_3x3x3x3_stiffness(C_Mandel)
     S_iso = eshelby_isotropic_sphere(nu)
     assert_allclose(skel.Eshelby.S(C_Mandel,a=[1,1,1],N_zeta3=3,N_omega=100),
                     skel.Mandel.to_6x6(S_iso))
@@ -128,9 +128,8 @@ def test_S_isotropic_sphere(assert_allclose):
 
 @pytest.mark.parametrize('material,a',[m[1:] for m in MATERIALS],ids=[m[0] for m in MATERIALS])
 def test_S(material,a,assert_allclose):
-    C = skel.Voigt.to_3x3x3x3_stiffness(skel.Hooke.C(**material))
-    C_Mandel = skel.Mandel.to_6x6_stiffness(C)
-
+    C_Mandel = skel.Hooke.C(**material)
+    C = skel.Mandel.to_3x3x3x3_stiffness(C_Mandel)
     xi, w = skel.Eshelby._quadrature(a,4,8)
     S_ref = reference_eshelby(C,a=a,N_zeta3=4,N_omega=8)
     S = skel.Eshelby.S(C_Mandel,xi=xi,w=w)
@@ -140,9 +139,7 @@ def test_S(material,a,assert_allclose):
 
 
 def test_S_invalid_input():
-    C = skel.Mandel.to_6x6_stiffness(
-        skel.Voigt.to_3x3x3x3_stiffness(
-            skel.Hooke.C('cubic',C_11=124.1e9,C_12=93.7e9,C_44=46.4e9)))
+    C = skel.Hooke.C('cubic',C_11=124.1e9,C_12=93.7e9,C_44=46.4e9)
     xi, w = skel.Eshelby._quadrature([1,1,1],4,8)
     invalid = [
         ({},'provide either'),
@@ -183,8 +180,7 @@ def test_G_vectorization(assert_allclose):
     C_11 = 124.1e9
     C_12 = 93.7e9
     C_44 = 46.4e9
-    C66 = skel.Hooke.C('cubic',C_11=C_11,C_12=C_12,C_44=C_44)
-    C = skel.Voigt.to_3x3x3x3_stiffness(C66)
+    C = skel.Mandel.to_3x3x3x3_stiffness(skel.Hooke.C('cubic',C_11=C_11,C_12=C_12,C_44=C_44))
     n_zeta3 = n_omega = 40
     a = 1.1
     b = 1.4

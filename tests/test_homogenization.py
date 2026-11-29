@@ -9,10 +9,6 @@ import skel
 METHODS = ['arithmetic_stiffness','arithmetic_compliance',
            'geometric_log','geometric_affine','super_hill']
 
-def _to_Mandel(C_Voigt):
-    """Convert a Voigt stiffness or compliance matrix to Mandel notation."""
-    return skel.Mandel.to_6x6(skel.Voigt.to_3x3x3x3_stiffness(C_Voigt))
-
 def _identity_rotation():
     """One-dimensional identity rotation."""
     return damask.Rotation.from_quaternion([[1.,0.,0.,0.]])
@@ -29,7 +25,7 @@ def test_equivalent(assert_allclose):
     C_11 = 124.1e9
     C_12 = 93.7e9
     C_44 = 46.4e9
-    C = _to_Mandel(skel.Hooke.C('cubic',C_11=C_11,C_12=C_12,C_44=C_44))
+    C = skel.Hooke.C('cubic',C_11=C_11,C_12=C_12,C_44=C_44)
     S = np.linalg.inv(C)
     r = _identity_rotation()
 
@@ -216,7 +212,7 @@ def test_geometric_means(assert_allclose):
 
 def test_self_consistent_single_crystal(assert_allclose):
     """Self-consistent homogenization of a single crystal returns its stiffness."""
-    C = _to_Mandel(skel.Hooke.C('cubic',C_11=124.1e9,C_12=93.7e9,C_44=46.4e9))
+    C = skel.Hooke.C('cubic',C_11=124.1e9,C_12=93.7e9,C_44=46.4e9)
     S = np.linalg.inv(C)
     r = _identity_rotation()
 
@@ -227,7 +223,7 @@ def test_self_consistent_single_crystal(assert_allclose):
 
 def test_self_consistent_root_fallback(monkeypatch,assert_allclose):
     """Root solver gives the same result if the residual target is not reached."""
-    C = _to_Mandel(skel.Hooke.C('cubic',C_11=124.1e9,C_12=93.7e9,C_44=46.4e9))
+    C = skel.Hooke.C('cubic',C_11=124.1e9,C_12=93.7e9,C_44=46.4e9)
     r = damask.Rotation.from_random(10,np.random.default_rng(5))
     expected = skel.homogenization.C_sc(r,C=C)
 
@@ -245,7 +241,7 @@ def test_self_consistent_isotropic(assert_allclose):
     """Self-consistent homogenization of an isotropic aggregate is exact."""
     C_11 = 124.1e9
     C_12 = 93.7e9
-    C = _to_Mandel(skel.Hooke.C('cubic',C_11=C_11,C_12=C_12,C_44=(C_11-C_12)/2))
+    C = skel.Hooke.C('cubic',C_11=C_11,C_12=C_12,C_44=(C_11-C_12)/2)
     r = damask.Rotation.from_random(5,np.random.default_rng(7))
 
     result = skel.homogenization.C_sc(r,C=C)
@@ -253,7 +249,7 @@ def test_self_consistent_isotropic(assert_allclose):
 
 def test_self_consistent_residual():
     """Self-consistent result meets the configured residual target."""
-    C = _to_Mandel(skel.Hooke.C('cubic',C_11=124.1e9,C_12=93.7e9,C_44=46.4e9))
+    C = skel.Hooke.C('cubic',C_11=124.1e9,C_12=93.7e9,C_44=46.4e9)
     r = damask.Rotation.from_random(20,np.random.default_rng(11))
     result = skel.homogenization.C_sc(r,C=C)
 
@@ -261,7 +257,7 @@ def test_self_consistent_residual():
 
 def test_self_consistent_tolerance(monkeypatch):
     """C_sc and S_sc forward tolerance and iteration limit to the solver."""
-    C = _to_Mandel(skel.Hooke.C('cubic',C_11=124.1e9,C_12=93.7e9,C_44=46.4e9))
+    C = skel.Hooke.C('cubic',C_11=124.1e9,C_12=93.7e9,C_44=46.4e9)
     r = damask.Rotation.from_random(5,np.random.default_rng(2))
 
     original = skel.utils.fixed_point

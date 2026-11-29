@@ -3,7 +3,28 @@ import damask
 import numpy as np
 import pytest
 
-from skel import Hooke, Voigt
+from skel import Hooke, Mandel, Voigt
+
+
+def to_Voigt_stiffness(C_Mandel):
+    """Convert a Mandel stiffness matrix to Voigt notation."""
+    return Voigt.to_6x6_stiffness(Mandel.to_3x3x3x3_stiffness(C_Mandel))
+
+
+def to_Voigt_compliance(S_Mandel):
+    """Convert a Mandel compliance matrix to Voigt notation."""
+    return Voigt.to_6x6_compliance(Mandel.to_3x3x3x3_compliance(S_Mandel))
+
+
+def trigonal_voigt_stiffness(C_Mandel):
+    """Convert to Voigt notation and restore exact trigonal relations."""
+    C = to_Voigt_stiffness(C_Mandel)
+    C[1,3] = -C[0,3]
+    C[4,5] = C[0,3]
+    C[1,4] = -C[0,4]
+    C[3,5] = -C[0,4]
+    C[5,5] = (C[0,0]-C[0,1])/2
+    return C
 
 iso = {'crystal_system':'isotropic',
        'C_11':278.2e+9, 'C_12':113.4e+9}
@@ -74,7 +95,7 @@ def matrix_kwargs(matrix,mode):
 
 
 def trigonal_compliance():
-    S = np.linalg.inv(Hooke.C(**trigonal_general))
+    S = to_Voigt_compliance(np.linalg.inv(Hooke.C(**trigonal_general)))
     S_11,S_12,S_13,S_14,S_15 = S[0,0],S[0,1],S[0,2],S[0,3],S[0,4]
     S_33,S_44 = S[2,2],S[3,3]
     full = np.zeros((6,6))
@@ -121,11 +142,12 @@ def test_enforce_zero(material,np_rng):
 @pytest.mark.parametrize('material',examples)
 def test_initialize_S(material,assert_allclose):
     S = np.linalg.inv(Hooke.C(**material))
+    S_Voigt = to_Voigt_compliance(S)
     material_mut = material.copy()
     m = {'crystal_system':material_mut.pop('crystal_system')}
     for k in material_mut.keys():
         idx = k.split('_')[1]
-        m[f'S_{idx}'] = S[int(idx[0])-1,int(idx[1])-1]
+        m[f'S_{idx}'] = S_Voigt[int(idx[0])-1,int(idx[1])-1]
     f = 1./np.max(np.abs(S))
     assert_allclose(S*f,Hooke.S(**m)*f)
 
@@ -159,7 +181,7 @@ def test_initialize_invalid(material,np_rng):
                                  ('C_15',),('C_25',),('C_46',),('C_15','C_46')])
 def test_trigonal_general_C(omit,assert_allclose):
     C = Hooke.C(**trigonal_general)
-    m = matrix_kwargs(C,'C')
+    m = matrix_kwargs(trigonal_voigt_stiffness(C),'C')
     for k in omit: del m[k]
     assert_allclose(Hooke.C(**m),C)
 
@@ -171,13 +193,13 @@ def test_trigonal_general_S(omit,assert_allclose):
     S = trigonal_compliance()
     m = matrix_kwargs(S,'S')
     for k in omit: del m[k]
-    assert_allclose(Hooke.S(**m),S)
+    assert_allclose(to_Voigt_compliance(Hooke.S(**m)),S)
 
 
 def test_trigonal_general_invalid():
     C = Hooke.C(**trigonal_general)
     for k in ('C_24','C_46'):
-        m = matrix_kwargs(C,'C')
+        m = matrix_kwargs(trigonal_voigt_stiffness(C),'C')
         m[k] *= -1
         with pytest.raises(ValueError):
             Hooke.C(**m)
@@ -204,6 +226,55 @@ def test_stable_invalid_system():
     with pytest.raises(ValueError, match='invalid crystal system'):
         Hooke.stable('invalid', C=np.eye(6))
 
+@pytest.mark.parametrize('material',examples)
+def test_stable_Mandel(material):
+    C = Hooke.C(**material)
+    assert Hooke.stable(material['crystal_system'],C=C)
+    assert Hooke.stable(material['crystal_system'],S=np.linalg.inv(C))
+
+def test_stable_unstable():
+    C = Hooke.C(**Fe)
+    C[0,0] = -abs(C[0,0])
+    assert not Hooke.stable('cubic',C=C)
+
+def test_stable_broadcast():
+    C = Hooke.C(**Fe)
+    C_unstable = C.copy()
+    C_unstable[0,0] = -abs(C_unstable[0,0])
+    C_stack = np.stack([C,C_unstable,C])
+
+    assert isinstance(Hooke.stable('cubic',C=C),bool)
+    result = Hooke.stable('cubic',C=C_stack)
+    assert isinstance(result,np.ndarray)
+    assert result.dtype == np.bool_
+    assert result.shape == (3,)
+    assert np.array_equal(result,[True,False,True])
+
+    C_multi = np.stack([C_stack,C_stack])
+    result = Hooke.stable('cubic',C=C_multi)
+    assert result.shape == (2,3)
+    assert np.array_equal(result,[[True,False,True],[True,False,True]])
+
+    S = np.linalg.inv(C)
+    result = Hooke.stable('cubic',S=np.stack([S,S]))
+    assert result.shape == (2,)
+    assert result.all()
+
+def test_stable_invalid_shape():
+    with pytest.raises(ValueError, match='last two dimensions'):
+        Hooke.stable('cubic',C=np.eye(5))
+
+def test_isotropic_moduli_bounds(assert_allclose):
+    C = Hooke.C(**iso)
+    S = np.linalg.inv(C)
+    K = (iso['C_11']+2*iso['C_12'])/3
+    G = (iso['C_11']-iso['C_12'])/2
+    assert_allclose(Hooke.K_Voigt(C=C),K)
+    assert_allclose(Hooke.K_Reuss(S=S),K)
+    assert_allclose(Hooke.G_Voigt(C=C),G)
+    assert_allclose(Hooke.G_Reuss(S=S),G)
+
+
 def test_isotropic_Youngs_modulus(np_rng,assert_allclose):
     N = np_rng.integers(1,11)
     S = np.linalg.inv(Hooke.C(**iso))
@@ -214,13 +285,32 @@ def test_isotropic_shear_modulus(np_rng,assert_allclose):
     N = np_rng.integers(1,11)
     S = np.linalg.inv(Hooke.C(**iso))
     h_u = damask.Rotation.from_random(N,np_rng).as_matrix()[:,:2]
-    assert_allclose(1./S[3,3],Hooke.G(h_u[:,0],h_u[:,1],S=S))
+    assert_allclose(1./(2.*S[3,3]),Hooke.G(h_u[:,0],h_u[:,1],S=S))
 
 def test_isotropic_Poisson_ratio(np_rng,assert_allclose):
     N = np_rng.integers(1,11)
     S = np.linalg.inv(Hooke.C(**iso))
     x_y = damask.Rotation.from_random(N,np_rng).as_matrix()[:,:2]
-    assert_allclose(0.5*S[3,3]/S[0,0]-1,Hooke.nu(x_y[:,0],x_y[:,1],S=S))
+    assert_allclose(S[3,3]/S[0,0]-1,Hooke.nu(x_y[:,0],x_y[:,1],S=S))
+
+
+@pytest.mark.parametrize('material',[Fe,Mg,corundum])
+def test_directional_moduli_anisotropic(material,np_rng,assert_allclose):
+    S = np.linalg.inv(Hooke.C(**material))
+    S_full = Mandel.to_3x3x3x3_compliance(S)
+    R = damask.Rotation.from_random(5,np_rng)
+    x = R@np.array([1.,0.,0.])
+    y = R@np.array([0.,1.,0.])
+    h = R.as_matrix()[:,:,0]
+    u = R.as_matrix()[:,:,1]
+
+    assert_allclose(Hooke.E(x,S=S),
+                    1./np.einsum('...ijkl,...i,...j,...k,...l',S_full,x,x,x,x))
+    assert_allclose(Hooke.G(h,u,S=S),
+                    .25/np.einsum('...ijkl,...i,...j,...k,...l',S_full,h,u,h,u))
+    assert_allclose(Hooke.nu(x,y,S=S),
+                    -np.einsum('...ijkl,...i,...j,...k,...l',S_full,x,x,y,y)/
+                     np.einsum('...ijkl,...i,...j,...k,...l',S_full,x,x,x,x))
 
 
 def test_direction_checks(assert_allclose):
@@ -259,10 +349,10 @@ def test_anisotropy_cubic(np_rng,assert_allclose):
     C_12 = np_rng.uniform(-C_11*.45,C_11*.95)
     C_44 = np_rng.uniform(0,300e9)
     C = Hooke.C('cubic',C_11=C_11,C_12=C_12,C_44=C_44)
-    A = 2*C[3,3]/(C[0,0]-C[0,1])
+    A = C[3,3]/(C[0,0]-C[0,1])
     assert_allclose(Hooke.A_u(C=C),6./5.*(A**.5-A**(-.5))**2)
 
 @pytest.mark.parametrize('material',examples)
 def test_anisotropy_rotation(material,np_rng,assert_allclose):
-    C = np.linalg.inv(Hooke.C(**material))
-    assert_allclose(Hooke.A_u(C=C),Hooke.A_u(C=Voigt.rotate_stiffness(damask.Rotation.from_random(),C)))
+    S = np.linalg.inv(Hooke.C(**material))
+    assert_allclose(Hooke.A_u(S=S),Hooke.A_u(S=Mandel.rotate_compliance(damask.Rotation.from_random(),S)))

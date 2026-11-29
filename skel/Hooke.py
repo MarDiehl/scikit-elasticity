@@ -5,8 +5,9 @@
 r"""
 Linear elasticity according to the generalized Hooke's law.
 
-This module assembles stiffness and compliance matrices in Voigt
-notation and provides directional and isotropic elastic properties.
+All stiffness and compliance matrices in this module are represented
+in Mandel notation. The constants passed as keyword arguments are
+conventional Voigt constants.
 
 Symmetry
 --------
@@ -50,11 +51,34 @@ constants used here is:
 
 All entries not listed as independent are either zero or related by the
 corresponding symmetry.
+
+The relations below refer to the conventional Voigt constants used as
+keyword arguments. In the returned Mandel matrices the shear components
+are weighted differently; for example, :math:`C_{44}` in the returned
+matrix is twice the Voigt constant of the same name.
 """
 
 import numpy as _np
+from . import Mandel as _Mandel
 from . import Voigt as _Voigt
 from . import utils as _utils
+
+# Direct Voigt-to-Mandel transformations built from the basis definitions:
+# T_Mandel = A T_Voigt A^T with A = E_Mandel F_Voigt^T, where F_Voigt is
+# the dual Voigt basis used to reconstruct the full tensor.
+_MANDEL_BASIS = _Mandel.BASIS.reshape(6,9)
+_MANDEL_FROM_VOIGT_STIFFNESS = _MANDEL_BASIS @ _Voigt.BASIS_STRAIN.reshape(6,9).T
+_MANDEL_FROM_VOIGT_COMPLIANCE = _MANDEL_BASIS @ _Voigt.BASIS_STRESS.reshape(6,9).T
+
+
+def _normal_projection(x):
+    """Mandel vector of the symmetric tensor x (x) x."""
+    return _Mandel.to_6(_np.einsum('...i,...j->...ij',x,x))
+
+def _shear_projection(h,u):
+    """Mandel vector of the symmetric tensor (h (x) u + u (x) h)/2."""
+    return _Mandel.to_6(.5*(_np.einsum('...i,...j->...ij',h,u)
+                           +_np.einsum('...i,...j->...ij',u,h)))
 
 def _ensure_equal(**kwargs):
     """
@@ -397,7 +421,7 @@ def C(crystal_system,*,
     Returns
     -------
     C : numpy.ndarray of shape (6,6)
-        Stiffness matrix in Voigt notation.
+        Stiffness matrix in Mandel notation.
 
     Raises
     ------
@@ -421,6 +445,11 @@ def C(crystal_system,*,
     - hexagonal: :math:`C_{66}=(C_{11}-C_{12})/2`.
     - isotropic: :math:`C_{44}=(C_{11}-C_{12})/2`.
 
+    These relations apply to the conventional Voigt constants used as
+    keyword arguments. In the returned Mandel matrix the shear entries
+    are weighted by :math:`\sqrt{2}`; for example, the hexagonal
+    relation reads :math:`C_{66}=C_{11}-C_{12}`.
+
     The resulting matrix is checked with :func:`stable`.
 
     Examples
@@ -430,12 +459,14 @@ def C(crystal_system,*,
     >>> C_Mg = skel.Hooke.C('hexagonal',C_11=59.5e9,C_12=25.6e9,
     ...                     C_44=16.5e9,C_33=61.7e9,C_13=21.5e9)
     """
-    C = _assemble(crystal_system,'C', C_11, C_12, C_13, C_14, C_15, C_16,
-                                            C_22, C_23, C_24, C_25, C_26,
-                                                  C_33, C_34, C_35, C_36,
-                                                        C_44, C_45, C_46,
-                                                              C_55, C_56,
-                                                                    C_66)
+    C_Voigt = _assemble(crystal_system,'C', C_11, C_12, C_13, C_14, C_15, C_16,
+                                                  C_22, C_23, C_24, C_25, C_26,
+                                                        C_33, C_34, C_35, C_36,
+                                                              C_44, C_45, C_46,
+                                                                    C_55, C_56,
+                                                                          C_66)
+    C = _MANDEL_FROM_VOIGT_STIFFNESS @ C_Voigt @ _MANDEL_FROM_VOIGT_STIFFNESS.T
+
     if not stable(crystal_system,C=C):
         raise ValueError('unstable crystal')
 
@@ -468,7 +499,7 @@ def S(crystal_system,*,
     Returns
     -------
     S : numpy.ndarray of shape (6,6)
-        Compliance matrix in Voigt notation.
+        Compliance matrix in Mandel notation.
 
     Raises
     ------
@@ -492,6 +523,11 @@ def S(crystal_system,*,
     - hexagonal: :math:`S_{66}=2(S_{11}-S_{12})`.
     - isotropic: :math:`S_{44}=2(S_{11}-S_{12})`.
 
+    These relations apply to the conventional Voigt constants used as
+    keyword arguments. In the returned Mandel matrix the shear entries
+    are weighted differently; for example, the hexagonal relation reads
+    :math:`S_{66}=S_{11}-S_{12}`.
+
     The resulting matrix is checked with :func:`stable`.
 
     Examples
@@ -501,12 +537,14 @@ def S(crystal_system,*,
     >>> C_Fe = skel.Hooke.C('cubic',C_11=232.2e9,C_12=136.4e9,C_44=117.0e9)
     >>> S_Fe = np.linalg.inv(C_Fe)
     """
-    S = _assemble(crystal_system,'S', S_11, S_12, S_13, S_14, S_15, S_16,
-                                            S_22, S_23, S_24, S_25, S_26,
-                                                  S_33, S_34, S_35, S_36,
-                                                        S_44, S_45, S_46,
-                                                              S_55, S_56,
-                                                                    S_66)
+    S_Voigt = _assemble(crystal_system,'S', S_11, S_12, S_13, S_14, S_15, S_16,
+                                                  S_22, S_23, S_24, S_25, S_26,
+                                                        S_33, S_34, S_35, S_36,
+                                                              S_44, S_45, S_46,
+                                                                    S_55, S_56,
+                                                                          S_66)
+    S = _MANDEL_FROM_VOIGT_COMPLIANCE @ S_Voigt @ _MANDEL_FROM_VOIGT_COMPLIANCE.T
+
     if not stable(crystal_system,S=S):
         raise ValueError('unstable crystal')
 
@@ -522,22 +560,24 @@ def stable(crystal_system,*,C=None,S=None):
     crystal_system : {'isotropic', 'cubic', 'hexagonal', 'trigonal', 'tetragonal', 'orthorhombic', 'monoclinic', 'triclinic'}
         Crystal system of the matrix. The stability criteria depend on
         the corresponding Laue class.
-    C : numpy.ndarray of shape (6,6), optional
-        Stiffness matrix in Voigt notation.
-    S : numpy.ndarray of shape (6,6), optional
-        Compliance matrix in Voigt notation.
+    C : numpy.ndarray of shape (...,6,6), optional
+        Stiffness matrix in Mandel notation.
+    S : numpy.ndarray of shape (...,6,6), optional
+        Compliance matrix in Mandel notation.
 
     Returns
     -------
-    bool
-        ``True`` if the matrix satisfies the Born stability criteria.
+    bool or numpy.ndarray of dtype bool
+        A scalar bool for a single 6x6 matrix, otherwise an array of
+        shape ``(...)`` with one result per matrix.
 
     Raises
     ------
     TypeError
         If neither or both of ``C`` and ``S`` are given.
     ValueError
-        If ``crystal_system`` is not a valid crystal system.
+        If ``crystal_system`` is not a valid crystal system or the
+        trailing dimensions of the input are not ``(6,6)``.
 
     Notes
     -----
@@ -554,10 +594,19 @@ def stable(crystal_system,*,C=None,S=None):
 
     The matrix must have the symmetry of the selected crystal system.
     These criteria are not a general positive-definiteness test for an
-    arbitrary 6x6 matrix.
+    arbitrary 6x6 matrix. Leading dimensions are evaluated independently,
+    and all matrices use the same ``crystal_system``.
 
     If ``S`` is given, it is inverted to obtain ``C`` for the
     stability check.
+
+    The criteria are evaluated directly on the Mandel components. Their
+    algebraic form is the same as in Voigt notation: normal components
+    coincide in both representations, and the Mandel weights cancel in
+    the mixed and shear terms. The eigenvalue test for monoclinic and
+    triclinic systems is invariant because Mandel and Voigt matrices are
+    related by a congruence transformation with a positive-definite
+    diagonal matrix.
 
     References
     ----------
@@ -565,44 +614,55 @@ def stable(crystal_system,*,C=None,S=None):
     https://doi.org/10.1103/PhysRevB.90.224104
     """
     if sum(arg is not None for arg in (C,S)) != 1:
-        raise TypeError('missing keyord argument "C" or "S"')
+        raise TypeError('missing keyword argument "C" or "S"')
 
-    if C is None: C = _np.linalg.inv(S)
+    if C is None:
+        C = _np.linalg.inv(S)
+    else:
+        C = _np.asarray(C)
+    if C.ndim < 2 or C.shape[-2:] != (6,6):
+        raise ValueError('last two dimensions of the matrix must be (6,6)')
 
     match crystal_system:
         case 'isotropic':
-            return C[0,0] > abs(C[0,1]) and \
-                   C[0,0]+2*C[0,1] > 0
+            result = (C[...,0,0] > _np.abs(C[...,0,1])) & \
+                     (C[...,0,0]+2*C[...,0,1] > 0)
         case 'cubic':
-            return C[0,0] > abs(C[0,1]) and \
-                   C[0,0]+2*C[0,1] > 0 and \
-                   C[3,3] > 0
+            result = (C[...,0,0] > _np.abs(C[...,0,1])) & \
+                     (C[...,0,0]+2*C[...,0,1] > 0) & \
+                     (C[...,3,3] > 0)
         case 'hexagonal':
-            return C[0,0] > abs(C[0,1]) and \
-                   2*C[0,2]**2 < C[2,2]*(C[0,0]+C[0,1]) and \
-                   C[3,3] > 0
+            result = (C[...,0,0] > _np.abs(C[...,0,1])) & \
+                     (2*C[...,0,2]**2 < C[...,2,2]*(C[...,0,0]+C[...,0,1])) & \
+                     (C[...,3,3] > 0)
         case 'trigonal':
             # Mouhat and Coudert call this rhombohedral; Nye uses trigonal.
-            return C[0,0] > abs(C[0,1]) and \
-                   C[3,3] > 0 and \
-                   C[0,2]**2 < 0.5*C[2,2]*(C[0,0]+C[0,1]) and \
-                   C[0,3]**2+C[0,4]**2 < 0.5*C[3,3]*(C[0,0]-C[0,1])
+            result = (C[...,0,0] > _np.abs(C[...,0,1])) & \
+                     (C[...,3,3] > 0) & \
+                     (C[...,0,2]**2 < 0.5*C[...,2,2]*(C[...,0,0]+C[...,0,1])) & \
+                     (C[...,0,3]**2+C[...,0,4]**2 < 0.5*C[...,3,3]*(C[...,0,0]-C[...,0,1]))
         case 'tetragonal':
-            return C[0,0] > abs(C[0,1]) and \
-                   2*C[0,2]**2 < C[2,2]*(C[0,0]+C[0,1]) and \
-                   C[3,3] > 0 and \
-                   2*C[0,5]**2 < C[5,5]*(C[0,0]-C[0,1])
+            result = (C[...,0,0] > _np.abs(C[...,0,1])) & \
+                     (2*C[...,0,2]**2 < C[...,2,2]*(C[...,0,0]+C[...,0,1])) & \
+                     (C[...,3,3] > 0) & \
+                     (2*C[...,0,5]**2 < C[...,5,5]*(C[...,0,0]-C[...,0,1]))
         case 'orthorhombic':
-            return C[0,0] > 0 and \
-                   C[0,0]*C[1,1] > C[0,1]**2 and \
-                   C[0,0]*C[1,1]*C[2,2]+2*C[0,1]*C[0,2]*C[1,2]-C[0,0]*C[1,2]**2-C[1,1]*C[0,2]**2-C[2,2]*C[0,1]**2 > 0 and \
-                   C[3,3] > 0 and \
-                   C[4,4] > 0 and \
-                   C[5,5] > 0
+            result = (C[...,0,0] > 0) & \
+                     (C[...,0,0]*C[...,1,1] > C[...,0,1]**2) & \
+                     (C[...,0,0]*C[...,1,1]*C[...,2,2]
+                      +2*C[...,0,1]*C[...,0,2]*C[...,1,2]
+                      -C[...,0,0]*C[...,1,2]**2
+                      -C[...,1,1]*C[...,0,2]**2
+                      -C[...,2,2]*C[...,0,1]**2 > 0) & \
+                     (C[...,3,3] > 0) & \
+                     (C[...,4,4] > 0) & \
+                     (C[...,5,5] > 0)
         case 'monoclinic' | 'triclinic':
-            return bool(_np.all(_np.linalg.eigvalsh(C)>0))
+            result = _np.all(_np.linalg.eigvalsh(C) > 0,axis=-1)
         case _:
             raise ValueError(f'invalid crystal system {crystal_system}')
+
+    return bool(result) if C.ndim == 2 else _np.asarray(result,dtype=bool)
 
 
 def _prepare_directions(*vectors,normalize=False,orthogonal=False):
@@ -649,9 +709,9 @@ def E(x,*,C=None,S=None,normalize=False):
     x : numpy.ndarray of shape (...,3)
         Unit vector(s) along the loading direction.
     C : numpy.ndarray of shape (...,6,6), optional
-        Stiffness matrix in Voigt notation.
+        Stiffness matrix in Mandel notation.
     S : numpy.ndarray of shape (...,6,6), optional
-        Compliance matrix in Voigt notation.
+        Compliance matrix in Mandel notation.
     normalize : bool, optional
         Normalize ``x`` to unit length before evaluation. Defaults to
         False, in which case non-unit vectors raise ``ValueError``.
@@ -672,11 +732,12 @@ def E(x,*,C=None,S=None,normalize=False):
     https://mtex-toolbox.github.io/stiffnessTensor.YoungsModulus.html
     """
     if sum(arg is not None for arg in (C,S)) != 1:
-        raise TypeError('missing keyord argument "C" or "S"')
+        raise TypeError('missing keyword argument "C" or "S"')
     if S is None: S = _np.linalg.inv(C)
     x, = _prepare_directions(x,normalize=normalize)
 
-    return 1/_np.einsum('...ijkl,...i,...j,...k,...l',_Voigt.to_3x3x3x3_compliance(S),x,x,x,x)
+    n = _normal_projection(x)
+    return 1/_np.einsum('...i,...i',n@S,n)
 
 def G(h,u,*,C=None,S=None,normalize=False):
     r"""
@@ -690,9 +751,9 @@ def G(h,u,*,C=None,S=None,normalize=False):
         Unit vector(s) in the shear direction. Must be orthogonal to
         ``h``.
     C : numpy.ndarray of shape (...,6,6), optional
-        Stiffness matrix in Voigt notation.
+        Stiffness matrix in Mandel notation.
     S : numpy.ndarray of shape (...,6,6), optional
-        Compliance matrix in Voigt notation.
+        Compliance matrix in Mandel notation.
     normalize : bool, optional
         Normalize ``h`` and ``u`` to unit length before evaluation.
         Defaults to False, in which case non-unit vectors raise
@@ -715,11 +776,12 @@ def G(h,u,*,C=None,S=None,normalize=False):
     https://mtex-toolbox.github.io/stiffnessTensor.shearModulus.html
     """
     if sum(arg is not None for arg in (C,S)) != 1:
-        raise TypeError('missing keyord argument "C" or "S"')
+        raise TypeError('missing keyword argument "C" or "S"')
     if S is None: S = _np.linalg.inv(C)
     h,u = _prepare_directions(h,u,normalize=normalize,orthogonal=True)
 
-    return .25/_np.einsum('...ijkl,...i,...j,...k,...l',_Voigt.to_3x3x3x3_compliance(S),h,u,h,u)
+    p = _shear_projection(h,u)
+    return .25/_np.einsum('...i,...i',p@S,p)
 
 def nu(x,y,*,C=None,S=None,normalize=False):
     r"""
@@ -733,9 +795,9 @@ def nu(x,y,*,C=None,S=None,normalize=False):
         Unit vector(s) along the transverse direction. Must be
         orthogonal to ``x``.
     C : numpy.ndarray of shape (...,6,6), optional
-        Stiffness matrix in Voigt notation.
+        Stiffness matrix in Mandel notation.
     S : numpy.ndarray of shape (...,6,6), optional
-        Compliance matrix in Voigt notation.
+        Compliance matrix in Mandel notation.
     normalize : bool, optional
         Normalize ``x`` and ``y`` to unit length before evaluation.
         Defaults to False, in which case non-unit vectors raise
@@ -760,29 +822,31 @@ def nu(x,y,*,C=None,S=None,normalize=False):
     https://mtex-toolbox.github.io/stiffnessTensor.PoissonRatio.html
     """
     if sum(arg is not None for arg in (C,S)) != 1:
-        raise TypeError('missing keyord argument "C" or "S"')
+        raise TypeError('missing keyword argument "C" or "S"')
     if S is None: S = _np.linalg.inv(C)
     x,y = _prepare_directions(x,y,normalize=normalize,orthogonal=True)
 
-    S_ = _Voigt.to_3x3x3x3_compliance(S)
-    return -_np.einsum('...ijkl,...i,...j,...k,...l',S_,x,x,y,y)/ \
-            _np.einsum('...mnop,...m,...n,...o,...p',S_,x,x,x,x)
+    n_x = _normal_projection(x)
+    n_y = _normal_projection(y)
+    n_xS = n_x@S
+    return -_np.einsum('...i,...i',n_xS,n_y)/ \
+            _np.einsum('...i,...i',n_xS,n_x)
 
 
-def K_V(*,C=None,S=None):
+def K_Voigt(*,C=None,S=None):
     r"""
     Equivalent isotropic bulk modulus (isostrain/Voigt assumption).
 
     Parameters
     ----------
     C : numpy.ndarray of shape (...,6,6), optional
-        Stiffness matrix in Voigt notation.
+        Stiffness matrix in Mandel notation.
     S : numpy.ndarray of shape (...,6,6), optional
-        Compliance matrix in Voigt notation.
+        Compliance matrix in Mandel notation.
 
     Returns
     -------
-    K_V : numpy.ndarray
+    K_Voigt : numpy.ndarray
         Voigt bulk modulus.
 
     Notes
@@ -801,24 +865,24 @@ def K_V(*,C=None,S=None):
     https://doi.org/10.1088/0370-1298/65/5/307
     """
     if sum(arg is not None for arg in (C,S)) != 1:
-        raise TypeError('missing keyord argument "C" or "S"')
+        raise TypeError('missing keyword argument "C" or "S"')
     if C is None: C = _np.linalg.inv(S)
     return ((C[...,0,0]+C[...,1,1]+C[...,2,2]) +2.*(C[...,0,1]+C[...,1,2]+C[...,2,0]))/9.
 
-def K_R(*,C=None,S=None):
+def K_Reuss(*,C=None,S=None):
     r"""
     Equivalent isotropic bulk modulus (isostress/Reuss assumption).
 
     Parameters
     ----------
     C : numpy.ndarray of shape (...,6,6), optional
-        Stiffness matrix in Voigt notation.
+        Stiffness matrix in Mandel notation.
     S : numpy.ndarray of shape (...,6,6), optional
-        Compliance matrix in Voigt notation.
+        Compliance matrix in Mandel notation.
 
     Returns
     -------
-    K_R : numpy.ndarray
+    K_Reuss : numpy.ndarray
         Reuss bulk modulus.
 
     Notes
@@ -837,26 +901,26 @@ def K_R(*,C=None,S=None):
     https://doi.org/10.1088/0370-1298/65/5/307
     """
     if sum(arg is not None for arg in (C,S)) != 1:
-        raise TypeError('missing keyord argument "C" or "S"')
+        raise TypeError('missing keyword argument "C" or "S"')
     if S is None: S = _np.linalg.inv(C)
 
     return 1./(S[...,0,0]+S[...,1,1]+S[...,2,2] +2.*(S[...,0,1]+S[...,1,2]+S[...,2,0]))
 
 
-def G_V(*,C=None,S=None):
+def G_Voigt(*,C=None,S=None):
     r"""
     Equivalent isotropic shear modulus (isostrain/Voigt assumption).
 
     Parameters
     ----------
     C : numpy.ndarray of shape (...,6,6), optional
-        Stiffness matrix in Voigt notation.
+        Stiffness matrix in Mandel notation.
     S : numpy.ndarray of shape (...,6,6), optional
-        Compliance matrix in Voigt notation.
+        Compliance matrix in Mandel notation.
 
     Returns
     -------
-    G_V : numpy.ndarray
+    G_Voigt : numpy.ndarray
         Voigt shear modulus.
 
     Notes
@@ -865,7 +929,7 @@ def G_V(*,C=None,S=None):
 
         G_V = \frac{C_{11}+C_{22}+C_{33}
                      -(C_{12}+C_{13}+C_{23})
-                     +3(C_{44}+C_{55}+C_{66})}{15}
+                     +\frac{3}{2}(C_{44}+C_{55}+C_{66})}{15}
 
     References
     ----------
@@ -876,27 +940,27 @@ def G_V(*,C=None,S=None):
     https://doi.org/10.1088/0370-1298/65/5/307
     """
     if sum(arg is not None for arg in (C,S)) != 1:
-        raise TypeError('missing keyord argument "C" or "S"')
+        raise TypeError('missing keyword argument "C" or "S"')
     if C is None: C = _np.linalg.inv(S)
 
     return (     C[...,0,0]+C[...,1,1]+C[...,2,2]
                -(C[...,0,1]+C[...,1,2]+C[...,2,0])
-            +3.*(C[...,3,3]+C[...,4,4]+C[...,5,5]))/15.
+            +1.5*(C[...,3,3]+C[...,4,4]+C[...,5,5]))/15.
 
-def G_R(*,C=None,S=None):
+def G_Reuss(*,C=None,S=None):
     r"""
     Equivalent isotropic shear modulus (isostress/Reuss assumption).
 
     Parameters
     ----------
     C : numpy.ndarray of shape (...,6,6), optional
-        Stiffness matrix in Voigt notation.
+        Stiffness matrix in Mandel notation.
     S : numpy.ndarray of shape (...,6,6), optional
-        Compliance matrix in Voigt notation.
+        Compliance matrix in Mandel notation.
 
     Returns
     -------
-    G_R : numpy.ndarray
+    G_Reuss : numpy.ndarray
         Reuss shear modulus.
 
     Notes
@@ -905,7 +969,7 @@ def G_R(*,C=None,S=None):
 
         G_R = \frac{15}{4(S_{11}+S_{22}+S_{33})
                         -4(S_{12}+S_{13}+S_{23})
-                        +3(S_{44}+S_{55}+S_{66})}
+                        +6(S_{44}+S_{55}+S_{66})}
 
     References
     ----------
@@ -916,12 +980,12 @@ def G_R(*,C=None,S=None):
     https://doi.org/10.1088/0370-1298/65/5/307
     """
     if sum(arg is not None for arg in (C,S)) != 1:
-        raise TypeError('missing keyord argument "C" or "S"')
+        raise TypeError('missing keyword argument "C" or "S"')
     if S is None: S = _np.linalg.inv(C)
 
     return 15./( 4.*(S[...,0,0]+S[...,1,1]+S[...,2,2])
                 -4.*(S[...,0,1]+S[...,1,2]+S[...,2,0])
-                +3.*(S[...,3,3]+S[...,4,4]+S[...,5,5]))
+                +6.*(S[...,3,3]+S[...,4,4]+S[...,5,5]))
 
 
 def A_u(*,C=None,S=None):
@@ -931,9 +995,9 @@ def A_u(*,C=None,S=None):
     Parameters
     ----------
     C : numpy.ndarray of shape (...,6,6), optional
-        Stiffness matrix in Voigt notation.
+        Stiffness matrix in Mandel notation.
     S : numpy.ndarray of shape (...,6,6), optional
-        Compliance matrix in Voigt notation.
+        Compliance matrix in Mandel notation.
 
     Returns
     -------
@@ -956,7 +1020,7 @@ def A_u(*,C=None,S=None):
     https://doi.org/10.1103/PhysRevLett.101.055504
     """
     if sum(arg is not None for arg in (C,S)) != 1:
-        raise TypeError('missing keyord argument "C" or "S"')
+        raise TypeError('missing keyword argument "C" or "S"')
     C_ = C if C is not None else _np.linalg.inv(S)
     S_ = S if S is not None else _np.linalg.inv(C)
-    return 5.*G_V(C=C_)/G_R(S=S_) + K_V(C=C_)/K_R(S=S_) - 6.
+    return 5.*G_Voigt(C=C_)/G_Reuss(S=S_) + K_Voigt(C=C_)/K_Reuss(S=S_) - 6.
