@@ -47,18 +47,18 @@ Transformations
 
 .. automodule:: skel.transformations
 
-Voigt
------
-
-.. automodule:: skel.transformations.Voigt
-   :members:
-
-|
-
 Mandel
 ------
 
 .. automodule:: skel.transformations.Mandel
+   :members:
+
+|
+
+Voigt
+-----
+
+.. automodule:: skel.transformations.Voigt
    :members:
 
 |
